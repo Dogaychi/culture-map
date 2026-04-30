@@ -2,15 +2,16 @@
 import "leaflet/dist/leaflet.css";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { type ButtonHTMLAttributes, useEffect, useMemo, useState } from "react";
+import { type ButtonHTMLAttributes, useEffect, useMemo, useRef, useState } from "react";
 import CookieConsentModal from "./components/CookieConsentModal";
 import Footer from "./components/Footer";
 import styles from "./home.module.css";
 import { geocodeEntry } from "./lib/geocoding";
-import { hasValidCoords, normalizeEntry, type Entry, type EntryWithCoords } from "./lib/entries";
+import { hasValidCoords, normalizeEntry, type Entry, type EntryWithCoords, type GeocodeStats } from "./lib/entries";
 import { supabase } from "./lib/supabase";
 
 const MapWithClient = dynamic(() => import("./lib/MapClient"), { ssr: false });
+const ATTEMPT_TTL_MS = 30 * 60 * 1000;
 
 export default function Home() {
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -34,6 +35,8 @@ export default function Home() {
     consent_store: false,
     consent_share: false,
   });
+  const geocodeRunActiveRef = useRef(false);
+  const geocodeAttemptedAtRef = useRef<Map<number, number>>(new Map());
 
   async function load() {
     setEntriesLoading(true);
@@ -56,31 +59,50 @@ export default function Home() {
   }
   useEffect(() => { load(); }, []);
 
+  const geocodeQueue = useMemo(() => {
+    const now = Date.now();
+    return entries.filter((entry) => {
+      if (hasValidCoords(entry)) return false;
+      const attemptedAt = geocodeAttemptedAtRef.current.get(entry.id) ?? 0;
+      return now - attemptedAt > ATTEMPT_TTL_MS;
+    });
+  }, [entries]);
+  const geocodeQueueKey = useMemo(() => geocodeQueue.map((entry) => entry.id).join(","), [geocodeQueue]);
+
   useEffect(() => {
     let cancelled = false;
+    if (!geocodeQueue.length || geocodeRunActiveRef.current) return;
+
+    const stats: GeocodeStats = {
+      attempts: 0,
+      memoryCacheHits: 0,
+      emptyResults: 0,
+      throttledRetries: 0,
+    };
 
     const enrichMissingCoordinates = async () => {
-      if (entries.length === 0) return;
-      const missing = entries.filter((entry) => !hasValidCoords(entry));
-      if (missing.length === 0) return;
-
+      geocodeRunActiveRef.current = true;
       setIsGeocoding(true);
       try {
-        for (const entry of missing) {
+        for (const entry of geocodeQueue) {
           if (cancelled) break;
+          geocodeAttemptedAtRef.current.set(entry.id, Date.now());
 
-          const coords = await geocodeEntry(entry);
+          const coords = await geocodeEntry(entry, { stats });
           if (!coords) continue;
 
           setEntries((prev) =>
             prev.map((candidate) => (candidate.id === entry.id ? { ...candidate, ...coords } : candidate))
           );
-
           await supabase.from("entries").update(coords).eq("id", entry.id);
         }
       } finally {
+        geocodeRunActiveRef.current = false;
         if (!cancelled) {
           setIsGeocoding(false);
+          if (stats.attempts > 0) {
+            console.info("[geocoding] stats", stats);
+          }
         }
       }
     };
@@ -90,7 +112,7 @@ export default function Home() {
     return () => {
       cancelled = true;
     };
-  }, [entries]);
+  }, [geocodeQueue, geocodeQueueKey]);
 
   const filtered = useMemo(() => {
     const s = (search || "").toLowerCase().trim();

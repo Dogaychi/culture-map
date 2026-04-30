@@ -21,6 +21,14 @@ export type Entry = {
 };
 
 export type EntryWithCoords = Entry & { lat: number; lon: number };
+export type GeocodeCoords = { lat: number; lon: number };
+
+export type GeocodeStats = {
+  attempts: number;
+  memoryCacheHits: number;
+  emptyResults: number;
+  throttledRetries: number;
+};
 
 export function hasValidCoords(entry: Entry): entry is EntryWithCoords {
   return Number.isFinite(entry.lat) && Number.isFinite(entry.lon);
