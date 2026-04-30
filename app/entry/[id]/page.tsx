@@ -79,7 +79,7 @@ export default function EntryDetails({ params }: { params: Promise<{ id: string 
       try {
         const { data: relRaw } = await supabase
           .from("entries")
-          .select("id,title,photo_url,community,country,zipcode,type")
+          .select("id,title,photo_url,community,country,zipcode,type,city")
           .neq("id", id)
           .order("id", { ascending: false })
           .limit(64);
