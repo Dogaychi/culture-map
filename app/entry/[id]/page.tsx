@@ -1,10 +1,13 @@
-// @ts-nocheck
 "use client";
 
+import type { Entry } from "@/app/lib/entries";
+import Link from "next/link";
 import { supabase } from "@/app/lib/supabase";
 import { use, useEffect, useState } from "react";
 
-function RelCard({ e }: { e: any }) {
+type RelatedEntry = Pick<Entry, "id" | "title" | "photo_url" | "community" | "country" | "zipcode" | "type" | "city">;
+
+function RelCard({ e }: { e: RelatedEntry }) {
   return (
     <a
       href={`/entry/${e.id}`}
@@ -59,8 +62,8 @@ function RelCard({ e }: { e: any }) {
 
 export default function EntryDetails({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
-  const [row, setRow] = useState<any>(null);
-  const [related, setRelated] = useState<any[]>([]);
+  const [row, setRow] = useState<Entry | null>(null);
+  const [related, setRelated] = useState<RelatedEntry[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const id = Number(resolvedParams.id);
 
@@ -96,10 +99,19 @@ export default function EntryDetails({ params }: { params: Promise<{ id: string 
           return b.id - a.id;
         });
 
-        const topEight = scored.slice(0, 8).map(({ _score, ...rest }) => rest);
+        const topEight = scored.slice(0, 8).map((item) => ({
+          id: item.id,
+          title: item.title,
+          photo_url: item.photo_url,
+          community: item.community,
+          country: item.country,
+          zipcode: item.zipcode,
+          type: item.type,
+          city: item.city,
+        }));
         setRelated(topEight);
-      } catch (e: any) {
-        console.warn("related fetch error", e?.message || e);
+      } catch (error: unknown) {
+        console.warn("related fetch error", error);
       }
     })();
     return () => { active = false; };
@@ -127,7 +139,7 @@ export default function EntryDetails({ params }: { params: Promise<{ id: string 
           gap: 12,
         }}
       >
-        <a
+        <Link
           href="/"
           style={{
             border: "2px solid #000",
@@ -141,7 +153,7 @@ export default function EntryDetails({ params }: { params: Promise<{ id: string 
           }}
         >
           ← Culture Explorer
-        </a>
+        </Link>
         <a
           href="https://linktr.ee/countercult"
           target="_blank"
@@ -222,7 +234,7 @@ export default function EntryDetails({ params }: { params: Promise<{ id: string 
                     Visit Link ↗
                   </a>
                 )}
-                <a
+                <Link
                   href="/"
                   style={{
                     border: "2px solid #000",
@@ -235,7 +247,7 @@ export default function EntryDetails({ params }: { params: Promise<{ id: string 
                   }}
                 >
                   Back to Map
-                </a>
+                </Link>
               </div>
             </div>
           </>

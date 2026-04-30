@@ -1,26 +1,9 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import type { Entry } from "@/app/lib/entries";
+import { fetchJson } from "@/app/lib/http";
 import { supabase } from "@/app/lib/supabase";
-
-type Entry = {
-  id: number;
-  title: string;
-  type: string;
-  country: string;
-  zipcode: string;
-  status: string;
-  city?: string;
-  description?: string;
-  community?: string;
-  link?: string;
-  photo_url?: string;
-  address?: string | null;
-  lat?: number | null;
-  lon?: number | null;
-  created_at?: string;
-  updated_at?: string;
-};
 
 export default function AdminPage() {
   const router = useRouter();
@@ -82,20 +65,19 @@ export default function AdminPage() {
         params.set("status", statusFilter.join(","));
       }
       const query = params.toString();
-      const res = await fetch(`/api/admin/entries${query ? `?${query}` : ""}`, { headers });
-      if (!res.ok) {
-        const json = await res.json().catch(() => ({}));
-        throw new Error(json.error || "Request failed");
-      }
-      const json = await res.json();
+      const json = await fetchJson<{ entries: Entry[]; error?: string }>(
+        `/api/admin/entries${query ? `?${query}` : ""}`,
+        { headers, timeoutMs: 9000 }
+      );
       setEntries(json.entries || []);
-    } catch (e: any) {
-      setError(e.message || "Unknown error");
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Unknown error";
+      setError(message);
       setEntries([]);
     } finally {
       setLoadingEntries(false);
     }
-  }, [headers, statusKey]);
+  }, [headers, statusFilter]);
 
   useEffect(() => {
     if (headers) {
@@ -119,8 +101,9 @@ export default function AdminPage() {
         throw new Error(json.error || "Action failed");
       }
       await loadEntries();
-    } catch (e: any) {
-      alert(e.message || "Action failed");
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Action failed";
+      alert(message);
     } finally {
       setMutating(false);
     }

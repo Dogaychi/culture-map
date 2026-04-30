@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { admin } from "../_client";
-import { isAuthorized } from "../_auth";
+import { requireAdmin } from "../_auth";
 
 export async function GET(req: Request) {
-  if (!isAuthorized(req.headers)) {
+  const user = await requireAdmin(req.headers);
+  if (!user) {
     return NextResponse.json({ ok:false, reason:"unauthorized" }, { status: 401 });
   }
   const supa = admin();

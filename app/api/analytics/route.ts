@@ -19,7 +19,8 @@ export async function POST(req: Request) {
     }]);
     if(error) return NextResponse.json({error:error.message},{status:500});
     return NextResponse.json({ok:true});
-  }catch(e:any){
-    return NextResponse.json({error:e.message},{status:500});
+  }catch(error: unknown){
+    const message = error instanceof Error ? error.message : "Unknown error";
+    return NextResponse.json({error: message},{status:500});
   }
 }
