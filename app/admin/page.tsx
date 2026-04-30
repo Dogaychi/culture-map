@@ -6,6 +6,7 @@ import { fetchJson } from "@/app/lib/http";
 import { supabase } from "@/app/lib/supabase";
 
 export default function AdminPage() {
+  type StatusOption = "pending" | "approved" | "rejected" | "all";
   const router = useRouter();
   const [token, setToken] = useState<string | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
@@ -14,7 +15,7 @@ export default function AdminPage() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string[]>(["pending", "rejected"]);
+  const [statusFilter, setStatusFilter] = useState<StatusOption>("pending");
   const [selectedEntry, setSelectedEntry] = useState<Entry | null>(null);
 
   useEffect(() => {
@@ -50,19 +51,14 @@ export default function AdminPage() {
     };
   }, [token]);
 
-  const statusKey = useMemo(
-    () => statusFilter.slice().sort().join(","),
-    [statusFilter]
-  );
-
   const loadEntries = useCallback(async () => {
     if (!headers) return;
     setError("");
     setLoadingEntries(true);
     try {
       const params = new URLSearchParams();
-      if (statusFilter.length > 0) {
-        params.set("status", statusFilter.join(","));
+      if (statusFilter !== "all") {
+        params.set("status", statusFilter);
       }
       const query = params.toString();
       const json = await fetchJson<{ entries: Entry[]; error?: string }>(
@@ -83,8 +79,7 @@ export default function AdminPage() {
     if (headers) {
       loadEntries();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [headers, statusKey]);
+  }, [headers, loadEntries]);
 
   const act = useCallback(async (path: string, id: number, label: string) => {
     if (!headers) return;
@@ -134,14 +129,7 @@ export default function AdminPage() {
     });
   }, [entries, search]);
 
-  const toggleStatus = (value: string) => {
-    setStatusFilter((prev) => {
-      const next = prev.includes(value)
-        ? prev.filter((item) => item !== value)
-        : [...prev, value];
-      return next.length === 0 ? prev : next;
-    });
-  };
+  const setStatus = (value: StatusOption) => setStatusFilter(value);
 
   const EntryDetail = ({
     label,
@@ -213,33 +201,33 @@ export default function AdminPage() {
               {e.country} {e.zipcode}
             </td>
             <td style={{ padding: "8px 4px", fontWeight: 700, color: e.status === "rejected" ? "#c00" : "#555" }}>
-              {e.status.toUpperCase()}
+              {(e.status || "unknown").toUpperCase()}
             </td>
             <td style={{ padding: "8px 4px", display: "flex", gap: 8 }}>
               <button
                 onClick={() => setSelectedEntry(e)}
-                style={{ border: "2px solid #000", background: "#D7FF3A", padding: "4px 12px", cursor: "pointer" }}
+                style={{ border: "2px solid #000", background: "#D7FF3A", color: "#000", padding: "4px 12px", cursor: "pointer", borderRadius: 8, fontWeight: 700 }}
               >
                 View
               </button>
               <button
                 onClick={() => act("/api/admin/entries/approve", e.id, "Approve entry")}
                 disabled={mutating}
-                style={{ border: "2px solid #000", background: "#fff", padding: "4px 10px", cursor: "pointer" }}
+                style={{ border: "2px solid #0F5132", background: "#198754", color: "#fff", padding: "4px 10px", cursor: "pointer", borderRadius: 8, fontWeight: 700 }}
               >
                 Approve
               </button>
               <button
                 onClick={() => act("/api/admin/entries/reject", e.id, "Reject entry")}
                 disabled={mutating}
-                style={{ border: "2px solid #c00", background: "#fff", padding: "4px 10px", cursor: "pointer", color: "#c00" }}
+                style={{ border: "2px solid #842029", background: "#DC3545", color: "#fff", padding: "4px 10px", cursor: "pointer", borderRadius: 8, fontWeight: 700 }}
               >
                 Reject
               </button>
               <button
                 onClick={() => act("/api/admin/entries/delete", e.id, "Delete entry")}
                 disabled={mutating}
-                style={{ border: "2px solid #c00", background: "#c00", padding: "4px 10px", cursor: "pointer", color: "#fff" }}
+                style={{ border: "2px solid #4A0A0A", background: "#7A1212", padding: "4px 10px", cursor: "pointer", color: "#fff", borderRadius: 8, fontWeight: 700 }}
               >
                 Delete
               </button>
@@ -264,13 +252,13 @@ export default function AdminPage() {
           <button
             onClick={() => loadEntries()}
             disabled={loadingEntries || mutating}
-            style={{ border: "2px solid #000", background: "#fff", padding: "8px 16px", borderRadius: 9999, cursor: "pointer" }}
+            style={{ border: "2px solid #1F2937", background: "#111827", color: "#fff", padding: "8px 16px", borderRadius: 9999, cursor: "pointer", fontWeight: 700 }}
           >
             {loadingEntries ? "Refreshing…" : "Refresh"}
           </button>
           <button
             onClick={handleLogout}
-            style={{ border: "2px solid #000", background: "#D7FF3A", padding: "8px 16px", borderRadius: 9999, cursor: "pointer" }}
+            style={{ border: "2px solid #000", background: "#D7FF3A", color: "#000", padding: "8px 16px", borderRadius: 9999, cursor: "pointer", fontWeight: 700 }}
           >
             Logout
           </button>
@@ -281,18 +269,20 @@ export default function AdminPage() {
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 16, marginBottom: 24 }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {["pending", "approved", "rejected"].map((status) => {
-            const active = statusFilter.includes(status);
+          {(["pending", "approved", "rejected", "all"] as StatusOption[]).map((status) => {
+            const active = statusFilter === status;
             return (
               <button
                 key={status}
-                onClick={() => toggleStatus(status)}
+                onClick={() => setStatus(status)}
                 style={{
                   border: "2px solid #000",
                   padding: "6px 14px",
                   borderRadius: 9999,
                   cursor: "pointer",
-                  background: active ? "#D7FF3A" : "#fff",
+                  background: active ? "#111827" : "#fff",
+                  color: active ? "#fff" : "#111827",
+                  fontWeight: 700,
                 }}
               >
                 {status}
