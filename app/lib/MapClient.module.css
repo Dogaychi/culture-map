@@ -15,6 +15,25 @@
   backdrop-filter: blur(1px);
 }
 
+.stateOverlay {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 1200;
+}
+
+.stateCard {
+  background: #fff;
+  color: #000;
+  border: 2px solid #000;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-family: "Space Mono", monospace;
+  text-transform: uppercase;
+  font-size: 11px;
+  max-width: 260px;
+}
+
 .loadingCard {
   display: flex;
   flex-direction: column;

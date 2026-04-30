@@ -74,11 +74,6 @@
   min-width: 0;
 }
 
-.colMapMobile,
-.mapWrapperMobile {
-  display: none;
-}
-
 .colLeft {
   grid-column: span 5;
   background: #fff;
@@ -97,13 +92,15 @@
 }
 
 .mapWrapperDesktop,
-.mapWrapperMobile {
+.mapWrapperMobile,
+.mapWrapperSingle {
   position: relative;
   height: 100%;
 }
 
 .mapWrapperDesktop > div,
-.mapWrapperMobile > div {
+.mapWrapperMobile > div,
+.mapWrapperSingle > div {
   position: absolute;
   inset: 0;
 }
@@ -343,22 +340,6 @@
 }
 
 @media (max-width: 768px) {
-  .colMapMobile,
-  .mapWrapperMobile {
-    display: block;
-  }
-  .colMapMobile {
-    order: 1;
-    grid-column: span 12;
-  }
-  .mapWrapperMobile {
-    height: 500px;
-    position: relative;
-  }
-  .mapWrapperMobile > div {
-    position: absolute;
-    inset: 0;
-  }
   .colLeft {
     order: 2;
     grid-column: span 12;
@@ -366,7 +347,9 @@
     overflow-y: visible;
   }
   .colRight {
-    display: none;
+    order: 1;
+    grid-column: span 12;
+    min-height: 500px;
   }
 }
 

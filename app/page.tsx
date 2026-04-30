@@ -1,33 +1,23 @@
 "use client";
 import "leaflet/dist/leaflet.css";
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { type ButtonHTMLAttributes, useEffect, useMemo, useState } from "react";
 import CookieConsentModal from "./components/CookieConsentModal";
 import Footer from "./components/Footer";
 import styles from "./home.module.css";
+import { geocodeEntry } from "./lib/geocoding";
+import { hasValidCoords, normalizeEntry, type Entry, type EntryWithCoords } from "./lib/entries";
 import { supabase } from "./lib/supabase";
 
 const MapWithClient = dynamic(() => import("./lib/MapClient"), { ssr: false });
 
-type Entry = {
-  id: number;
-  title: string;
-  description?: string;
-  type?: "artist" | "space" | "artifact";
-  country?: string;
-  city?: string;
-  zipcode?: string;
-  address?: string;
-  community?: string;
-  link?: string;
-  photo_url?: string;
-  lat?: number | null;
-  lon?: number | null;
-};
-
 export default function Home() {
   const [entries, setEntries] = useState<Entry[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [entriesLoading, setEntriesLoading] = useState(false);
+  const [entriesError, setEntriesError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [isGeocoding, setIsGeocoding] = useState(false);
   const [search, setSearch] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState({
@@ -46,14 +36,61 @@ export default function Home() {
   });
 
   async function load() {
-    const { data } = await supabase
-      .from("entries")
-      .select("*")
-      .eq("status", "approved")
-      .order("id", { ascending: false });
-    setEntries((data || []) as Entry[]);
+    setEntriesLoading(true);
+    setEntriesError("");
+    try {
+      const { data, error } = await supabase
+        .from("entries")
+        .select("*")
+        .eq("status", "approved")
+        .order("id", { ascending: false });
+
+      if (error) throw error;
+      setEntries((data || []) as Entry[]);
+    } catch (error: unknown) {
+      setEntries([]);
+      setEntriesError(error instanceof Error ? error.message : "Could not load entries");
+    } finally {
+      setEntriesLoading(false);
+    }
   }
   useEffect(() => { load(); }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const enrichMissingCoordinates = async () => {
+      if (entries.length === 0) return;
+      const missing = entries.filter((entry) => !hasValidCoords(entry));
+      if (missing.length === 0) return;
+
+      setIsGeocoding(true);
+      try {
+        for (const entry of missing) {
+          if (cancelled) break;
+
+          const coords = await geocodeEntry(entry);
+          if (!coords) continue;
+
+          setEntries((prev) =>
+            prev.map((candidate) => (candidate.id === entry.id ? { ...candidate, ...coords } : candidate))
+          );
+
+          await supabase.from("entries").update(coords).eq("id", entry.id);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsGeocoding(false);
+        }
+      }
+    };
+
+    enrichMissingCoordinates();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [entries]);
 
   const filtered = useMemo(() => {
     const s = (search || "").toLowerCase().trim();
@@ -65,14 +102,20 @@ export default function Home() {
     });
   }, [entries, search]);
 
-  const mapEntries = useMemo(() => {
-    return (entries || []).map((e) => ({
-      ...e,
-      description: e.description || "",
-      country: e.country || "",
-      zipcode: e.zipcode || "",
-    }));
-  }, [entries]);
+  const mapEntries = useMemo(() => (entries || []).map((entry) => normalizeEntry(entry)), [entries]);
+  const visibleMarkersCount = useMemo(
+    () => filtered.filter((entry): entry is EntryWithCoords => hasValidCoords(entry)).length,
+    [filtered]
+  );
+  const pinsState = useMemo(() => {
+    if (entriesLoading) return "initialFetch";
+    if (entriesError) return "error";
+    if (visibleMarkersCount === 0) {
+      if (isGeocoding && filtered.length > 0) return "geocoding";
+      return "empty";
+    }
+    return "ready";
+  }, [entriesLoading, entriesError, visibleMarkersCount, isGeocoding, filtered.length]);
 
   async function handleSubmit() {
     const requiresAddress = form.type === "space";
@@ -88,7 +131,7 @@ export default function Home() {
     }
     if (!form.photo) { alert("Please upload a photo"); return; }
 
-    setLoading(true);
+    setSubmitting(true);
     let photoUrl = "";
     try {
       const path = `${Date.now()}_${form.photo.name}`;
@@ -97,7 +140,7 @@ export default function Home() {
       const { data } = supabase.storage.from("profile-photos").getPublicUrl(path);
       photoUrl = data.publicUrl;
     } catch (e) {
-      console.error(e); alert("Image upload failed"); setLoading(false); return;
+      console.error(e); alert("Image upload failed"); setSubmitting(false); return;
     }
 
     const row = {
@@ -118,7 +161,7 @@ export default function Home() {
     };
 
     const { error } = await supabase.from("entries").insert([row]);
-    setLoading(false);
+    setSubmitting(false);
     if (error) { alert(error.message); }
     else {
       setForm({
@@ -131,7 +174,10 @@ export default function Home() {
     }
   }
 
-  const Pill = ({ className = "", ...props }: any) => (
+  const Pill = ({
+    className = "",
+    ...props
+  }: ButtonHTMLAttributes<HTMLButtonElement> & { className?: string }) => (
     <button {...props} className={`${styles.pill} ${className}`.trim()} />
   );
 
@@ -151,9 +197,9 @@ export default function Home() {
           {(e.city ? e.city + ", " : "")}{e.country} {e.zipcode}
         </div>
       </div>
-      <a href={`/entry/${e.id}`} className={styles.cardLink}>
+      <Link href={`/entry/${e.id}`} className={styles.cardLink}>
         OPEN ↗
-      </a>
+      </Link>
     </div>
   );
 
@@ -162,9 +208,9 @@ export default function Home() {
       <CookieConsentModal/>
       {/* TOP NAV */}
       <div className={styles.topNav}>
-        <a href="/" className={styles.logoLink}>
+        <Link href="/" className={styles.logoLink}>
           Culture Explorer
-        </a>
+        </Link>
 
         <a href="https://linktr.ee/countercult" target="_blank" rel="noreferrer" className={styles.ctaLink}>
           Countercult Creatives ↗
@@ -180,13 +226,6 @@ export default function Home() {
 
       {/* Main */}
       <div className={styles.layoutMain}>
-        {/* MAP (mobile-first placement) */}
-        <div className={`${styles.col} ${styles.colMapMobile}`}>
-          <div className={styles.mapWrapperMobile}>
-            <MapWithClient entries={mapEntries} filter={""} search={search}/>
-          </div>
-        </div>
-
         {/* LEFT (white, scrollable) */}
         <div className={`${styles.col} ${styles.colLeft}`}>
           {/* SEARCH */}
@@ -234,36 +273,36 @@ export default function Home() {
                 </select>
 
                 <input className={styles.input} placeholder="Title *" value={form.title}
-                  onChange={(e:any)=>setForm({...form,title:e.target.value})}/>
+                  onChange={(e)=>setForm({...form,title:e.target.value})}/>
 
                 <textarea className={styles.textarea} placeholder="Description *" value={form.description}
-                  onChange={(e:any)=>setForm({...form,description:e.target.value})}/>
+                  onChange={(e)=>setForm({...form,description:e.target.value})}/>
 
                 <input className={styles.input} placeholder="Country *" value={form.country}
-                  onChange={(e:any)=>setForm({...form,country:e.target.value})}/>
+                  onChange={(e)=>setForm({...form,country:e.target.value})}/>
 
                 <input className={styles.input} placeholder="City / Town *" value={form.city}
-                  onChange={(e:any)=>setForm({...form,city:e.target.value})}/>
+                  onChange={(e)=>setForm({...form,city:e.target.value})}/>
 
                 <input className={styles.input} placeholder="ZIP Code *" value={form.zipcode}
-                  onChange={(e:any)=>setForm({...form,zipcode:e.target.value})}/>
+                  onChange={(e)=>setForm({...form,zipcode:e.target.value})}/>
 
                 <input
                   className={styles.input}
                   placeholder="Street Address (required for Cultural Spaces)"
                   value={form.address}
-                  onChange={(e:any)=>setForm({...form,address:e.target.value})}
+                  onChange={(e)=>setForm({...form,address:e.target.value})}
                   required={form.type === "space"}
                 />
 
                 <input className={styles.input} placeholder="Community / Subculture (optional)" value={form.community}
-                  onChange={(e:any)=>setForm({...form,community:e.target.value})}/>
+                  onChange={(e)=>setForm({...form,community:e.target.value})}/>
 
                 <input className={styles.fileInput} type="file" accept="image/*"
-                  onChange={(e:any)=>setForm({...form,photo:e.target.files?.[0]||null})}/>
+                  onChange={(e)=>setForm({...form,photo:e.target.files?.[0]||null})}/>
 
                 <input className={styles.input} placeholder="Optional link" value={form.link}
-                  onChange={(e:any)=>setForm({...form,link:e.target.value})}/>
+                  onChange={(e)=>setForm({...form,link:e.target.value})}/>
 
                 <label className={styles.checkboxLabel}>
                   <input type="checkbox" checked={form.consent_store}
@@ -276,8 +315,8 @@ export default function Home() {
                   Allow us to share according to our <a href="https://countercultcreatives.com/privacy-policy/" style={{ color: "#000", textDecoration: "underline" }}>Privacy Policy</a>
                 </label>
 
-                <button onClick={handleSubmit} disabled={loading} className={styles.submitButton}>
-                  {loading ? "Submitting..." : "Submit"}
+                <button onClick={handleSubmit} disabled={submitting} className={styles.submitButton}>
+                  {submitting ? "Submitting..." : "Submit"}
                 </button>
               </div>
             )}
@@ -296,12 +335,13 @@ export default function Home() {
               </div>
             )}
           </div>
+          {entriesError && <div className={styles.emptyState}>Failed loading entries: {entriesError}</div>}
         </div>
 
-        {/* RIGHT MAP (desktop/tablet) */}
+        {/* MAP */}
         <div className={`${styles.col} ${styles.colRight}`}>
-          <div className={styles.mapWrapperDesktop}>
-            <MapWithClient entries={mapEntries} filter={""} search={search}/>
+          <div className={styles.mapWrapperSingle}>
+            <MapWithClient entries={mapEntries} filter={""} search={search} pinsState={pinsState}/>
           </div>
         </div>
       </div>
