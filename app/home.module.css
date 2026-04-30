@@ -91,15 +91,11 @@
   position: relative;
 }
 
-.mapWrapperDesktop,
-.mapWrapperMobile,
 .mapWrapperSingle {
   position: relative;
   height: 100%;
 }
 
-.mapWrapperDesktop > div,
-.mapWrapperMobile > div,
 .mapWrapperSingle > div {
   position: absolute;
   inset: 0;
@@ -303,11 +299,6 @@
   font-family: "Space Mono", monospace;
 }
 
-.mapWrapperMobile {
-  max-height: 60vh;
-  margin-bottom: 24px;
-}
-
 @media (max-width: 1280px) {
   .layoutMain {
     gap: 16px;
@@ -329,9 +320,6 @@
   }
   .colRight {
     order: 3;
-    min-height: 50vh;
-  }
-  .mapWrapperDesktop {
     min-height: 50vh;
   }
   .layoutMain {
