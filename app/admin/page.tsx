@@ -57,9 +57,9 @@ export default function AdminPage() {
     setLoadingEntries(true);
     try {
       const params = new URLSearchParams();
-      if (statusFilter !== "all") {
-        params.set("status", statusFilter);
-      }
+      const statusValue =
+        statusFilter === "all" ? "pending,approved,rejected" : statusFilter;
+      params.set("status", statusValue);
       const query = params.toString();
       const json = await fetchJson<{ entries: Entry[]; error?: string }>(
         `/api/admin/entries${query ? `?${query}` : ""}`,

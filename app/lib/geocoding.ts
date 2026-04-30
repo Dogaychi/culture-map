@@ -64,11 +64,8 @@ async function requestNominatim(query: string, stats: GeocodeStats): Promise<Geo
 
     try {
       const data = await fetchJson<NominatimResult[]>(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`,
-        {
-          headers: { Accept: "application/json" },
-          timeoutMs: 7000,
-        }
+        `/api/geocode?q=${encodeURIComponent(query)}`,
+        { timeoutMs: 7000 }
       );
 
       if (!data.length) return null;

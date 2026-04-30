@@ -35,8 +35,15 @@ export default function Home() {
     consent_store: false,
     consent_share: false,
   });
+  const isMountedRef = useRef(true);
   const geocodeRunActiveRef = useRef(false);
   const geocodeAttemptedAtRef = useRef<Map<number, number>>(new Map());
+
+  useEffect(() => {
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   async function load() {
     setEntriesLoading(true);
@@ -83,6 +90,7 @@ export default function Home() {
     const enrichMissingCoordinates = async () => {
       geocodeRunActiveRef.current = true;
       setIsGeocoding(true);
+      const resolvedById = new Map<number, { lat: number; lon: number }>();
       try {
         for (const entry of geocodeQueue) {
           if (cancelled) break;
@@ -90,15 +98,25 @@ export default function Home() {
 
           const coords = await geocodeEntry(entry, { stats });
           if (!coords) continue;
-
-          setEntries((prev) =>
-            prev.map((candidate) => (candidate.id === entry.id ? { ...candidate, ...coords } : candidate))
-          );
-          await supabase.from("entries").update(coords).eq("id", entry.id);
+          const { error } = await supabase.from("entries").update(coords).eq("id", entry.id);
+          if (error) {
+            geocodeAttemptedAtRef.current.delete(entry.id);
+            console.error(`[geocoding] failed to persist coords for entry ${entry.id}`, error);
+            continue;
+          }
+          resolvedById.set(entry.id, coords);
         }
       } finally {
+        if (resolvedById.size > 0 && isMountedRef.current) {
+          setEntries((prev) =>
+            prev.map((candidate) => {
+              const coords = resolvedById.get(candidate.id);
+              return coords ? { ...candidate, ...coords } : candidate;
+            })
+          );
+        }
         geocodeRunActiveRef.current = false;
-        if (!cancelled) {
+        if (isMountedRef.current) {
           setIsGeocoding(false);
           if (stats.attempts > 0) {
             console.info("[geocoding] stats", stats);
